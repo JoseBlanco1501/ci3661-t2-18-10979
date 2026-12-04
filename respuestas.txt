@@ -1,0 +1,222 @@
+CI-3661 — Tarea 2 (Prolog)
+Nombre: Jose Alejandro Blanco
+Carnet: 18-10979
+
+Declaracion de uso de IA:
+Se utilizo asistencia de Copilot como apoyo para comprender la sintaxis y 
+conceptos de Prolog, interpretar el comportamiento del backtracking y arboles 
+de busqueda,  mensajes de error, y revisar la redaccion de mis explicaciones.
+
+=====================================================================
+Problema 1 - Inciso (c)
+=====================================================================
+
+Con el hecho agregado prela(ci4721, ma1111) se forma el ciclo:
+ma1111 -> ci2525 -> ci2526 -> ci2527 -> ci3725 -> ci4721 -> ma1111.
+
+1) Consulta prelacion_total(ma1111, X) pidiendo todas las respuestas con ;:
+En mi implementacion (caso base prela(A, B) primero, y clausula recursiva
+prela(A, C), prelacion_total(C, B) despues), SWI-Prolog comienza produciendo
+respuestas validas pero entra en un bucle infinito y nunca termina:
+  X = ma1112 ;
+  X = ci2525 ;
+  X = ci2526 ;
+  X = ci2611 ;
+  X = ci2527 ;
+  X = ci3725 ;
+  X = ci4721 ;
+  X = ma1111 ;
+  X = ma1112 ;
+  X = ci2525 ; ... (se repite indefinidamente)
+
+Explicacion en el arbol de busqueda:
+Prolog explora el arbol de busqueda en profundidad (DFS) de izquierda a
+derecha. En la raiz prelacion_total(ma1111, X), primero prueba la clausula
+base prela(ma1111, X), que produce las hojas de exito X = ma1112 y X = ci2525.
+Al pasar a la clausula recursiva, prueba primero C = ma1112 (que no tiene
+salidas y falla) y luego C = ci2525, abriendo el subarbol
+prelacion_total(ci2525, X). Alli la clausula base da ci2526 y ci2611, y su
+clausula recursiva desciende primero por ci2526 -> ci2527 -> ci3725 ->
+ci4721. En cada nodo emite los sucesores directos con el caso base, y al
+llegar a ci4721 la regla recursiva vuelve a invocar prelacion_total(ma1111, X).
+Eso genera un subarbol identico al de la raiz, haciendo que la rama izquierda
+del ciclo sea infinita: cada vez que se pide ;, Prolog sigue bajando por el
+ciclo repitiendo las mismas materias y nunca logra hacer backtracking hasta la
+otra rama (ci2611 -> ci2612 -> ci2613 -> ci3641 -> ci3661 -> ci3825).
+
+Consulta prelacion_total(ci3661, ma1111):
+Responde false de inmediato. En el arbol de busqueda, la clausula base
+prela(ci3661, ma1111) falla porque no existe ese hecho, y la clausula recursiva
+falla en su primera meta prela(ci3661, C) porque ci3661 no prela a ninguna
+materia (es un nodo sin aristas salientes). Como ambas ramas fallan de forma
+finita, la consulta termina con false sin entrar al ciclo.
+
+2) Inversion del orden de las dos clausulas de prelacion_total:
+Si se coloca primero la clausula recursiva y luego la clausula base:
+- Con prelacion_total(ma1111, X) se cuelga de inmediato sin entregar ninguna
+  respuesta (hasta agotar la pila: Stack limit exceeded). En el arbol de
+  busqueda, para ma1111 primero prueba C = ma1112 (falla porque no tiene
+  sucesores) y luego desciende por C = ci2525 -> ci2526 -> ci2527 -> ci3725 ->
+  ci4721 -> ma1111 -> ... bajando por la rama recursiva infinita antes de
+  llegar a la segunda clausula (el caso base) en ninguno de esos nodos.
+- Con prelacion_total(ci3661, ma1111) sigue respondiendo false de inmediato,
+  porque prela(ci3661, C) falla en la primera clausula y prela(ci3661, ma1111)
+  falla en la segunda.
+
+3) Inversion del orden de los objetivos en la clausula recursiva:
+Si la segunda clausula pasa a ser prelacion_total(C, B), prela(A, C):
+- Con prelacion_total(ma1111, X) entrega respuestas por niveles segun la
+  profundidad (primero ma1112, ci2525; luego ci2526, ci2611, ci2527, ci2612,
+  ci2613, ci3641, ci3725, ci3661, ci3825, ci4721, etc.), pero al seguir
+  pidiendo con ; tampoco termina nunca porque la recursion por la izquierda
+  sigue expandiendo caminos arbitrariamente largos alrededor del ciclo.
+- Con prelacion_total(ci3661, ma1111) cambia drasticamente: ya no termina con
+  false, sino que se cuelga hasta producir Stack limit exceeded. La razon es
+  que antes de verificar prela(ci3661, C), intenta demostrar
+  prelacion_total(C, ma1111) recorriendo el ciclo hacia atras
+  (ci4721 -> ci3725 -> ci2527 -> ci2526 -> ci2525 -> ma1111 -> ci4721 -> ...)
+  en una rama infinita que nunca llega a fallar en la meta prela(ci3661, C).
+
+
+=====================================================================
+Problema 2 - Inciso (c)
+=====================================================================
+
+Consulta aplazado(kyoko):
+Si se piden mas respuestas con ;, responde true dos veces y termina:
+  ?- aplazado(kyoko).
+  true ;
+  true.
+
+Por que ocurre:
+En la regla aplazado(Estudiante) :- cursa(Estudiante, Materia),
+nota(Estudiante, Materia, Nota), Nota < 50., las variables Materia y Nota
+actuan como testigos existenciales locales al cuerpo de la regla. Kyoko tiene
+dos materias con nota menor que 50: ma1111 (nota 35) y ci3725 (nota 48). Al
+pedir otra solucion con ;, Prolog hace backtracking sobre las metas del cuerpo
+y encuentra la segunda demostracion valida (con Materia = ci3725, Nota = 48).
+
+Esto no es un error. Declarativamente, aplazado(kyoko) es verdadero porque existe al
+menos una materia en la que kyoko obtuvo menos de 50; pero al evaluar la consulta
+Prolog enumera una respuesta por cada testigo (par Materia, Nota) que satisface el
+cuerpo de la regla.
+
+
+=====================================================================
+Problema 2 - Inciso (e)
+=====================================================================
+
+1) Por que companeros(madoka, homura) tiene exito mas de una vez:
+Tiene exito dos veces (true ; true.) porque la variable Materia es interna a
+la regla y existen dos materias distintas que ambas estudiantes cursan o
+cursaron: ci2613 y ci3661. En la primera respuesta Materia se liga a ci2613 y
+al pedir ; Prolog hace backtracking y encuentra la segunda coincidencia con
+Materia = ci3661.
+
+2) Diferencia entre poner E1 \== E2 al final vs. al principio de la regla:
+- Con E1 \== E2 al final (version actual), la consulta companeros(X, Y)
+  devuelve 20 pares de estudiantes todos distintos entre si (por ejemplo
+  madoka-kyoko, madoka-homura, madoka-sayaka, etc.), nunca pares como
+  madoka-madoka. Al llegar a E1 \== E2, tanto E1 como E2 ya estan ligadas a
+  atomos por cursa/2, asi que \== compara ambos nombres y descarta cuando son
+  el mismo estudiante.
+- Con E1 \== E2 al principio, la consulta companeros(X, Y) devuelve 31 pares,
+  incluyendo los pares reflexivos (madoka-madoka, homura-homura, sayaka-sayaka,
+  kyoko-kyoko, mami-mami). Esto ocurre porque al inicio de la regla X e Y son
+  dos variables libres distintas, por lo que X \== Y tiene exito inmediatamente
+  antes de que cursa/2 las ligue. Luego cursa(X, M) y cursa(Y, M) pueden
+  unificar ambas variables con el mismo atomo sin volver a comprobar la
+  desigualdad.
+
+
+=====================================================================
+Problema 3 - Inciso (c)
+=====================================================================
+
+Carnet: 18-10979
+Lista de digitos: D = [1, 8, 1, 0, 9, 7, 9]
+Compresion de D:  CD = [1-1, 8-1, 1-1, 0-1, 9-1, 7-1, 9-1]
+
+--- Tabla de modos para comprimir/2 ---
+
+1) Modo (+,+):
+   Consulta:  comprimir([1, 8, 1, 0, 9, 7, 9], [1-1, 8-1, 1-1, 0-1, 9-1, 7-1, 9-1]).
+   Respuesta: true.
+   Explicacion: comprimir_corrida/4 recorre la lista comparando elementos
+   consecutivos con == y \== y acumulando la longitud con is; cada par
+   Elemento-Cantidad generado unifica exactamente con el de la segunda lista.
+
+2) Modo (+,-):
+   Consulta:  comprimir([1, 8, 1, 0, 9, 7, 9], C).
+   Respuesta: C = [1-1, 8-1, 1-1, 0-1, 9-1, 7-1, 9-1].
+   Explicacion: como X == Y y X \== Y son mutuamente excluyentes para terminos
+   instanciados, en cada paso solo una clausula avanza y al agotar la lista
+   entrega una unica respuesta.
+
+3) Modo (-,+):
+   Consulta:  comprimir(L, [1-1, 8-1, 1-1, 0-1, 9-1, 7-1, 9-1]).
+   Respuesta: L = [1, 8, 1, 0, 9, 7, 9] ; false.
+   Explicacion: en mi carnet no hay digitos iguales consecutivos, por lo que
+   todas las cantidades en CD son 1. Al ser L libre, las variables frescas X e
+   Y siempre fallan X == Y y satisfacen X \== Y, tomando solo la tercera
+   clausula de comprimir_corrida/4 y reconstruyendo L (con cualquier cantidad
+   >= 2 en la lista comprimida, este modo devolveria false).
+
+4) Modo (-,-):
+   Consulta:  comprimir(L, C).
+   Respuesta: L = C, C = [] ;
+              L = [_A], C = [_A-1] ;
+              L = [_A, _B], C = [_A-1, _B-1] ;
+              L = [_A, _B, _C], C = [_A-1, _B-1, _C-1] ; ... (no termina)
+   Explicacion: la primera clausula da [] y []. Luego comprimir_corrida/4
+   siempre falla X == Y entre variables libres distintas y toma la tercera
+   clausula (X \== Y), generando indefinidamente listas de variables de
+   longitud creciente con conteo 1.
+
+--- Tabla de modos para expandir/2 ---
+
+1) Modo (+,+):
+   Consulta:  expandir([1-1, 8-1, 1-1, 0-1, 9-1, 7-1, 9-1], [1, 8, 1, 0, 9, 7, 9]).
+   Respuesta: true ; false.
+   Explicacion: cada par verifica N > 0, repetir_prefijo/4 unifica N copias del
+   elemento al inicio de la segunda lista y la recursion termina cuando ambas
+   listas llegan a [] (al pedir ; la ultima comprobacion 0 > 0 falla).
+
+2) Modo (+,-):
+   Consulta:  expandir([1-1, 8-1, 1-1, 0-1, 9-1, 7-1, 9-1], L).
+   Respuesta: L = [1, 8, 1, 0, 9, 7, 9] ; false.
+   Explicacion: con cada cantidad N instanciada y positiva, repetir_prefijo/4
+   construye la cabeza de L copia por copia usando N1 is N - 1 hasta llegar
+   a 0 y continua con el resto de los pares.
+
+3) Modo (-,+):
+   Consulta:  expandir(C, [1, 8, 1, 0, 9, 7, 9]).
+   Respuesta: ERROR: Arguments are not sufficiently instantiated
+   Explicacion: en la clausula recursiva de expandir/2, la meta N > 0 se
+   evalua antes de ligar N, y como C es libre, N no esta instanciada y Prolog
+   lanza un error de instanciacion.
+
+4) Modo (-,-):
+   Consulta:  expandir(C, L).
+   Respuesta: C = L, L = [] ;
+              ERROR: Arguments are not sufficiently instantiated
+   Explicacion: la primera clausula tiene exito unificando ambos argumentos
+   con [], pero al pedir la siguiente solucion entra en la segunda clausula y
+   falla con error de instanciacion en N > 0 porque N sigue libre.
+
+--- Un solo predicado para (+,-) y (-,+) ---
+
+No seria facil hacerlo con las herramientas basicas de la clase 8 de forma
+completamente limpia en ambos sentidos porque la aritmetica tradicional con
+is y > exige que las cantidades esten instanciadas en un solo sentido, y ==/\==
+se comportan distinto segun si las variables ya estan ligadas o no. En mi
+codigo, comprimir/2 depende de ==/\== y del acumulador N1 is N + 1 (por eso no
+maneja corridas de longitud mayor que 1 en modo (-,+)), mientras que
+expandir/2 depende de N > 0 y N1 is N - 1 (por eso falla con error de
+instanciacion en modo (-,+)). Si se quisiera un unico predicado que funcione
+bien en (+,-) y (-,+), habria que cambiar la aritmetica unidireccional por una
+relacion bidireccional para la longitud de cada corrida (como length/2 sobre
+una sublista de elementos iguales y append/3, o bien aritmetica con
+restricciones como clpfd) y asegurar que las corridas consecutivas tengan
+elementos distintos, o bien separar el despacho segun que argumento este
+instanciado (usando predicados fuera de la clase 8 como nonvar/1).
